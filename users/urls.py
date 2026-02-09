@@ -9,5 +9,6 @@ urlpatterns = [
     path('', views.dashboard_view, name='dashboard'),
     path('profile/edit/', views.create_or_edit_profile, name='edit_profile'),
     path('profile/', views.view_profile, name='view_profile'),
-   # path('extract-skills/', ExtractSkillsView.as_view(), name='extract-skills'),
+    path('profile/change-password/', views.change_password_view, name='change_password'),
+    path('activity/', views.activity_log_view, name='activity_log'),
 ]

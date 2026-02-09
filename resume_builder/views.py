@@ -1,12 +1,12 @@
 from django.shortcuts import render, redirect
-from users.models import UserProfile
+from users.models import UserProfile, ActivityLog
 from django.contrib.auth.decorators import login_required
 from .utils import enhance_with_ollama
 from django.http import HttpResponse
 from django.template.loader import get_template
-from xhtml2pdf import pisa
 import io
 from .models import resume
+
 
 @login_required
 def generate_resume(request):
@@ -18,13 +18,14 @@ def generate_resume(request):
     template_choice = profile.resume_template_choice or 1
     template_name = f'resume_templates/template{template_choice}.html'
 
-    # Enhance summary (optional)
-    enhanced_projects = enhance_with_ollama(
-        f"{profile.projects}"
-    )
-    enhanced_achievements = enhance_with_ollama(
-        f"Rewrite the following achievements in a concise and impactful way:\n{profile.achievements}"
-    )
+    try:
+        enhanced_projects = enhance_with_ollama(f"{profile.projects}")
+        enhanced_achievements = enhance_with_ollama(
+            f"Rewrite the following achievements in a concise and impactful way:\n{profile.achievements}"
+        )
+    except Exception:
+        enhanced_projects = profile.projects
+        enhanced_achievements = profile.achievements
 
     context = {
         'full_name': profile.full_name,
@@ -38,20 +39,18 @@ def generate_resume(request):
         'achievements': enhanced_achievements or profile.achievements,
     }
     resume.objects.create(
-    user=request.user,
-    full_name=profile.full_name,
-    phone_number=profile.phone_number,
-    email=request.user.email,
-    location=profile.location,
-    skills=profile.skills,
-    education=profile.education,
-    experience=profile.experience,
-    projects=enhanced_projects,
-    achievements=enhanced_achievements or profile.achievements
-)
-    
-    
-    
+        user=request.user,
+        full_name=profile.full_name,
+        phone_number=profile.phone_number,
+        email=request.user.email,
+        location=profile.location,
+        skills=profile.skills,
+        education=profile.education,
+        experience=profile.experience,
+        projects=enhanced_projects,
+        achievements=enhanced_achievements or profile.achievements
+    )
+    ActivityLog.objects.create(user=request.user, action='resume_generated')
 
     return render(request, template_name, context)
 
@@ -120,9 +119,12 @@ def download_resume_docx(request):
     except UserProfile.DoesNotExist:
         return redirect('edit_profile')
 
-    from .utils import enhance_with_ollama
-    enhanced_projects = enhance_with_ollama(profile.projects)
-    enhanced_achievements = enhance_with_ollama(profile.achievements)
+    try:
+        enhanced_projects = enhance_with_ollama(profile.projects)
+        enhanced_achievements = enhance_with_ollama(profile.achievements)
+    except Exception:
+        enhanced_projects = profile.projects
+        enhanced_achievements = profile.achievements
 
     # Create DOCX file in memory
     document = Document()
@@ -204,10 +206,13 @@ def download_resume_docx(request):
 #     return response
 
 
+@login_required
 def view_resume(request):
     allresume = resume.objects.filter(user=request.user)
     return render(request, 'resume_templates/view_resume.html', {'allresume': allresume})
 
+
+@login_required
 def resume_details(request, pk):
     try:
         resume1 = resume.objects.get(pk=pk, user=request.user)
@@ -232,6 +237,7 @@ def resume_details(request, pk):
     return render(request, f'resume_templates/template{template}.html', context)
 
 
+@login_required
 def delete_resume(request, pk):
     try:
         resume1 = resume.objects.get(pk=pk, user=request.user)

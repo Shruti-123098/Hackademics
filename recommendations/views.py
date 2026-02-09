@@ -27,9 +27,15 @@ Skills: {user_profile.skills}
 Projects: {user_profile.projects}
 Achievements: {user_profile.achievements}
 """
-            skills = extract_skills_from_profile(profile_data)
-            user_profile.extracted_skills = skills
-            user_profile.save()
+            try:
+                skills = extract_skills_from_profile(profile_data)
+                user_profile.extracted_skills = skills
+                user_profile.save()
+            except Exception:
+                return render(request, "recommendations/extract_skills.html", {
+                    "profile": user_profile,
+                    "error": "The AI service is temporarily unavailable. Please try again later or contact support."
+                })
             
             return render(request, "recommendations/extracted_skills.html", {
                 "skills": skills
@@ -87,19 +93,10 @@ def live_job_match_view(request):
     
 import json
 import google.generativeai as genai
+from django.conf import settings
+
 def parse_roadmap_with_gemini(roadmap_text: str):
-    """
-    Uses Gemini to parse a freeform roadmap into structured JSON steps with a 'completed' field.
-    
-    Parameters:
-    - roadmap_text (str): The input roadmap content (plain text or markdown)
-
-    Returns:
-    - list[dict]: Parsed steps, e.g., [{ "step": "Learn HTML", "completed": false }]
-    """
-
-    # ✅ Gemini API key configuration (same as other function)
-    genai.configure(api_key="AIzaSyA-5bYusWS0-K9hDU5bxk7NDX1AX2gAuOI")
+    genai.configure(api_key=settings.GEMINI_API_KEY)
 
     model = genai.GenerativeModel("gemini-2.5-flash")
 
@@ -144,21 +141,38 @@ Only return valid JSON. No commentary. No markdown or code fences. Just the JSON
 @login_required
 def create_roadmap(request,pk):
     latest_resume = resume.objects.filter(user=request.user).order_by('-created_at').first()
-    
+
+    if not latest_resume:
+        return render(request, 'recommendations/roadmap.html', {
+            'steps': [],
+            'response': 'No resume found. Please generate a resume first.',
+            'error': 'No resume found. Please generate a resume first.'
+        })
+
     skills = latest_resume.skills
     projects = latest_resume.projects
     experience = latest_resume.experience
-    
-    response = generate_learning_roadmap(skills , projects, experience, pk)
-    steps = parse_roadmap_with_gemini(response)
-    
-    
-    
+
+    try:
+        response = generate_learning_roadmap(skills, projects, experience, pk)
+        steps = parse_roadmap_with_gemini(response)
+    except Exception as e:
+        error_msg = str(e)
+        if 'API_KEY' in error_msg or 'api_key' in error_msg.lower() or 'InvalidArgument' in error_msg or '400' in error_msg:
+            friendly = 'The AI service is temporarily unavailable due to an API configuration issue. Please try again later or contact support.'
+        else:
+            friendly = f'An unexpected error occurred while generating your roadmap. Please try again later.'
+        return render(request, 'recommendations/roadmap.html', {
+            'steps': [],
+            'response': '',
+            'error': friendly
+        })
+
     context = {
-        'steps' : steps,
-        'response':response
+        'steps': steps,
+        'response': response
     }
-    
+
     return render(request, 'recommendations/roadmap.html', context)
 
 
@@ -175,22 +189,142 @@ import json
     
 @login_required
 def job_recommendation_view(request):
-    myprofile = UserProfile.objects.get(user=request.user)
+    try:
+        myprofile = UserProfile.objects.get(user=request.user)
+    except UserProfile.DoesNotExist:
+        return render(request, 'recommendations/topjobs.html', {'jobs': [], 'error': 'Please complete your profile first.'})
+
     skills = myprofile.skills
     experience = myprofile.experience
     projects = myprofile.projects
     location = myprofile.location
-    
-    keywords = extract_skills_from_profile(location , skills , experience, projects)
-    
-    jobs = fetch_jobs(keywords, location)
-    
+
+    try:
+        keywords = extract_skills_from_profile(location, skills, experience, projects)
+        jobs = fetch_jobs(keywords, location)
+    except Exception:
+        return render(request, 'recommendations/topjobs.html', {
+            'jobs': [],
+            'error': 'The AI service is temporarily unavailable. Please try again later.'
+        })
+
     return render(request, 'recommendations/topjobs.html', {'jobs': jobs})
-    
 
 
+@login_required
+def save_job_view(request):
+    """Save/bookmark a job via AJAX POST."""
+    if request.method == 'POST':
+        from .models import SavedJob
+        title = request.POST.get('title', '')
+        company = request.POST.get('company', '')
+        location = request.POST.get('location', '')
+        snippet = request.POST.get('snippet', '')
+        link = request.POST.get('link', '')
+
+        if not link:
+            return redirect('job_recommendation')
+
+        SavedJob.objects.get_or_create(
+            user=request.user,
+            link=link,
+            defaults={
+                'title': title,
+                'company': company,
+                'location': location,
+                'snippet': snippet,
+            }
+        )
+        from users.models import ActivityLog
+        ActivityLog.objects.create(user=request.user, action='job_search', detail=f'Saved: {title}')
+        return redirect('saved_jobs')
+    return redirect('job_recommendation')
 
 
-    
-    
-    
+@login_required
+def saved_jobs_view(request):
+    """View all saved/bookmarked jobs."""
+    from .models import SavedJob
+    jobs = SavedJob.objects.filter(user=request.user)
+    return render(request, 'recommendations/saved_jobs.html', {'jobs': jobs})
+
+
+@login_required
+def remove_saved_job(request, pk):
+    """Remove a saved job."""
+    from .models import SavedJob
+    SavedJob.objects.filter(pk=pk, user=request.user).delete()
+    return redirect('saved_jobs')
+
+
+@login_required
+def skill_gap_view(request):
+    """AI-powered Skill Gap Analysis."""
+    from .models import SkillGapAnalysis
+    from users.models import ActivityLog
+
+    analyses = SkillGapAnalysis.objects.filter(user=request.user)[:10]
+
+    if request.method == 'POST':
+        target_role = request.POST.get('target_role', '').strip()
+        if not target_role:
+            return render(request, 'recommendations/skill_gap.html', {
+                'analyses': analyses,
+                'error': 'Please enter a target role.'
+            })
+
+        try:
+            profile = request.user.userprofile
+        except Exception:
+            return render(request, 'recommendations/skill_gap.html', {
+                'analyses': analyses,
+                'error': 'Please complete your profile first.'
+            })
+
+        current_skills = profile.skills or ''
+        try:
+            genai.configure(api_key=settings.GEMINI_API_KEY)
+            model = genai.GenerativeModel("gemini-2.5-flash")
+            prompt = f"""You are a career advisor. Analyze the skill gap between the user's current skills and the requirements for the role of "{target_role}".
+
+Current Skills: {current_skills}
+Experience: {profile.experience}
+Projects: {profile.projects}
+
+Return a JSON object with these exact keys:
+{{
+  "current_skills": ["skill1", "skill2"],
+  "missing_skills": ["skill1", "skill2"],
+  "match_percentage": 65,
+  "recommendations": "A 2-3 sentence actionable recommendation for closing the gap."
+}}
+
+Only return valid JSON. No commentary. No markdown fences."""
+
+            response = model.generate_content(prompt)
+            raw_text = response.text.strip()
+            if raw_text.startswith('```'):
+                raw_text = raw_text.split('\n', 1)[1].rsplit('```', 1)[0].strip()
+            result = json.loads(raw_text)
+
+            analysis = SkillGapAnalysis.objects.create(
+                user=request.user,
+                target_role=target_role,
+                current_skills=result.get('current_skills', []),
+                missing_skills=result.get('missing_skills', []),
+                match_percentage=result.get('match_percentage', 0),
+                recommendations=result.get('recommendations', ''),
+            )
+            ActivityLog.objects.create(user=request.user, action='skills_extracted', detail=f'Gap: {target_role}')
+            analyses = SkillGapAnalysis.objects.filter(user=request.user)[:10]
+            return render(request, 'recommendations/skill_gap.html', {
+                'analyses': analyses,
+                'latest': analysis,
+            })
+        except Exception:
+            return render(request, 'recommendations/skill_gap.html', {
+                'analyses': analyses,
+                'error': 'The AI service is temporarily unavailable. Please try again later.'
+            })
+
+    return render(request, 'recommendations/skill_gap.html', {'analyses': analyses})

@@ -24,3 +24,6 @@ urlpatterns = [
     path('competency/', include('competency.urls')),
     path('recommendations/', include('recommendations.urls')),
 ]
+# Custom error handlers
+handler404 = 'config.views.custom_404'
+handler500 = 'config.views.custom_500'

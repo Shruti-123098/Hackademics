@@ -1,61 +1,76 @@
-
-
 {% extends 'base.html' %}
 
 {% block content %}
-<div class="max-w-4xl mx-auto bg-white shadow-md border border-gray-200 p-10 my-10">
-  <header class="mb-8">
-    <h1 class="text-3xl font-bold uppercase tracking-wide text-black">
-      {{ full_name }}
-    </h1>
-    <p class="text-sm text-gray-700">{{ location }} | {{ phone_number }} | {{email}} </p>
-  </header>
+<div class="animate-slide-up">
+  <!-- Resume Document -->
+  <div class="max-w-4xl mx-auto bg-white shadow-2xl shadow-black/40 border border-surface-600/30 rounded-xl overflow-hidden p-10 my-4">
+    <!-- Header -->
+    <header class="mb-8 pb-6 border-b-2 border-slate-900">
+      <h1 class="text-3xl font-bold uppercase tracking-wider text-slate-900">
+        {{ full_name }}
+      </h1>
+      <p class="text-sm text-slate-500 mt-1.5">{{ location }} &bull; {{ phone_number }} &bull; {{ email }}</p>
+    </header>
 
-  <section class="mb-6">
-    <h2 class="text-xl font-semibold border-b border-gray-400 pb-1 mb-3 uppercase">Skills</h2>
-    <ul class="list-disc list-inside text-gray-800">
-      {{skills}}
-    </ul>
-  </section>
+    <section class="mb-6">
+      <h2 class="text-xs font-bold uppercase tracking-widest text-slate-400 border-b-2 border-slate-200 pb-2 mb-3">Skills</h2>
+      <div class="text-sm text-slate-700 leading-relaxed">
+        {{ skills }}
+      </div>
+    </section>
 
-  <section class="mb-6">
-    <h2 class="text-xl font-semibold border-b border-gray-400 pb-1 mb-3 uppercase">Education</h2>
-    <p class="text-gray-800 whitespace-pre-line">
-      {{ education }}
-    </p>
-  </section>
+    <section class="mb-6">
+      <h2 class="text-xs font-bold uppercase tracking-widest text-slate-400 border-b-2 border-slate-200 pb-2 mb-3">Education</h2>
+      <p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+        {{ education }}
+      </p>
+    </section>
 
-  <section class="mb-6">
-    <h2 class="text-xl font-semibold border-b border-gray-400 pb-1 mb-3 uppercase">Experience</h2>
-    <p class="text-gray-800 whitespace-pre-line">
-      {{ experience }}
-    </p>
-  </section>
+    <section class="mb-6">
+      <h2 class="text-xs font-bold uppercase tracking-widest text-slate-400 border-b-2 border-slate-200 pb-2 mb-3">Experience</h2>
+      <p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+        {{ experience }}
+      </p>
+    </section>
 
-  <section class="mb-6">
-    <h2 class="text-xl font-semibold border-b border-gray-400 pb-1 mb-3 uppercase">Projects</h2>
-    <p class="text-gray-800 whitespace-pre-line">
-      {{projects|default:"Not provided" }}
-    </p>
-  </section>
+    <section class="mb-6">
+      <h2 class="text-xs font-bold uppercase tracking-widest text-slate-400 border-b-2 border-slate-200 pb-2 mb-3">Projects</h2>
+      <p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+        {{ projects|default:"Not provided" }}
+      </p>
+    </section>
 
-  <section class="mb-6">
-    <h2 class="text-xl font-semibold border-b border-gray-400 pb-1 mb-3 uppercase">Achievements</h2>
-    <p class="text-gray-800 whitespace-pre-line">
-      {{ achievements|default:"Not provided" }}
-    </p>
-  </section>
+    <section class="mb-6">
+      <h2 class="text-xs font-bold uppercase tracking-widest text-slate-400 border-b-2 border-slate-200 pb-2 mb-3">Achievements</h2>
+      <p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+        {{ achievements|default:"Not provided" }}
+      </p>
+    </section>
 
-  <div class="mt-10">
-    <a href="{% url 'edit_profile' %}" class="inline-block border border-black px-5 py-2 text-sm text-black hover:bg-gray-100 transition rounded">
-      Edit Profile
+    <div class="mt-10 pt-6 border-t border-slate-200">
+      <a href="{% url 'edit_profile' %}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800 border border-slate-300 px-4 py-2 rounded-lg transition-colors">
+        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z" />
+        </svg>
+        Edit Profile
+      </a>
+    </div>
+  </div>
+
+  <!-- Download Actions -->
+  <div class="flex items-center justify-center gap-3 mt-6 mb-4">
+    <a href="{% url 'download_resume' %}?format=docx" class="btn-secondary text-sm">
+      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+      </svg>
+      Download DOCX
+    </a>
+    <a href="{% url 'download_resume' %}?format=pdf" class="btn-primary text-sm">
+      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+      </svg>
+      Download PDF
     </a>
   </div>
 </div>
-
-
-
-
-<p><a href="{% url 'download_resume' %}">Download as Docx</a></p>
-<p><a href="{% url 'download_resume' %}">Download as PDF</a></p>
 {% endblock %}

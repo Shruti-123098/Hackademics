@@ -43,3 +43,39 @@ class Roadmap1(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.title}"
+
+
+class SavedJob(models.Model):
+    """Bookmarked jobs for users to review later."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='saved_jobs')
+    title = models.CharField(max_length=255)
+    company = models.CharField(max_length=255, blank=True)
+    location = models.CharField(max_length=255, blank=True)
+    snippet = models.TextField(blank=True)
+    link = models.URLField(max_length=500)
+    source = models.CharField(max_length=50, default='jooble')
+    saved_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-saved_at']
+        unique_together = ('user', 'link')
+
+    def __str__(self):
+        return f"{self.user.username} — {self.title}"
+
+
+class SkillGapAnalysis(models.Model):
+    """Stores AI-generated skill gap analysis results."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='skill_gaps')
+    target_role = models.CharField(max_length=200)
+    current_skills = models.JSONField(default=list)
+    missing_skills = models.JSONField(default=list)
+    recommendations = models.TextField(blank=True)
+    match_percentage = models.IntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.user.username} — {self.target_role} Gap Analysis"

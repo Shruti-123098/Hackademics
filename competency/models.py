@@ -40,3 +40,28 @@ class Answer(models.Model):
     selected_answer = models.TextField(blank=True)
     is_correct = models.BooleanField(default=False)
     answered_at = models.DateTimeField(auto_now_add=True)
+
+
+class InterviewQuestion(models.Model):
+    """AI-generated interview prep questions with model answers."""
+    CATEGORY_CHOICES = [
+        ('behavioral', 'Behavioral'),
+        ('technical', 'Technical'),
+        ('situational', 'Situational'),
+        ('system_design', 'System Design'),
+    ]
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='interview_questions')
+    job_role = models.CharField(max_length=100)
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES)
+    question_text = models.TextField()
+    model_answer = models.TextField(blank=True)
+    user_answer = models.TextField(blank=True)
+    feedback = models.TextField(blank=True)
+    score = models.FloatField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.job_role} — {self.question_text[:50]}"

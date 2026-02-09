@@ -1,25 +1,14 @@
-import requests
-
-
-
-from google import genai
-import ollama
 import google.generativeai as genai
+from django.conf import settings
+
 
 def enhance_with_ollama(prompt_text: str) -> str:
     """
     Enhances a given project description using Gemini (Google Generative AI).
-
-    Parameters:
-    - prompt_text (str): The raw input project description.
-
-    Returns:
-    - str: Enhanced project description.
     """
+    genai.configure(api_key=settings.GEMINI_API_KEY)
 
-    genai.configure(api_key="AIzaSyA-5bYusWS0-K9hDU5bxk7NDX1AX2gAuOI")
-
-    model = genai.GenerativeModel("gemini-1.5-flash")
+    model = genai.GenerativeModel("gemini-2.5-flash")
 
     system_prompt = (
         "You are a professional technical writer. "

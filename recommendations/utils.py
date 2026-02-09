@@ -1,22 +1,9 @@
 import google.generativeai as genai
+from django.conf import settings
+
 
 def generate_learning_roadmap(skills, projects, experience, target_job):
-    """
-    Uses Gemini to identify lacking skills and generate a learning roadmap based on user's input.
-    Give bullet points 
-    
-    Parameters:
-    - skills (list[str]): List of current skills
-    - projects (list[str] or str): Summary of projects done
-    - experience (str): Work or internship experience
-    - target_job (str): Target job role, e.g. "Machine Learning Engineer"
-
-    Returns:
-    - str: Gemini-generated roadmap and missing skills
-    """
-
-    # ✅ Hardcoded Gemini API Key
-    genai.configure(api_key="AIzaSyA-5bYusWS0-K9hDU5bxk7NDX1AX2gAuOI")
+    genai.configure(api_key=settings.GEMINI_API_KEY)
 
     # Format the input into a clean prompt
     prompt = f"""
@@ -48,17 +35,14 @@ Be realistic, practical, and focused on relevant technologies and goals. Avoid s
     return response.text
 
 
-import google.generativeai as genai
 import http.client
 import json
 
-GOOGLE_API_KEY = "AIzaSyA-5bYusWS0-K9hDU5bxk7NDX1AX2gAuOI"
-genai.configure(api_key=GOOGLE_API_KEY)
 
 def extract_skills_from_profile(location, skills, experience, projects):
+    genai.configure(api_key=settings.GEMINI_API_KEY)
     try:
-        model = genai.GenerativeModel('gemini-pro')
-
+        model = genai.GenerativeModel('gemini-2.5-flash')
         prompt = f"""
         Based on the user's professional information, extract a clean and concise list of technical and relevant soft skills only. Avoid repetitions.
 
@@ -81,33 +65,23 @@ def extract_skills_from_profile(location, skills, experience, projects):
 
 
 def fetch_jobs(keywords, location):
-    import http.client
-    import json
-
     host = 'jooble.org'
-    key = '1d0939bd-d781-471a-85c9-4a75cb8b1882'
+    key = settings.JOOBLE_API_KEY
     connection = http.client.HTTPSConnection(host)
     headers = {"Content-type": "application/json"}
 
     body = json.dumps({
-        "keywords": ', '.join(keywords),  # Ensure string
-        "location": 'India'
+        "keywords": ', '.join(keywords),
+        "location": location or 'India'
     })
 
     connection.request('POST', f'/api/{key}', body, headers)
     response = connection.getresponse()
-    print("Status:", response.status, response.reason)
-
     data = response.read().decode()
-    print("Raw Response:", data)  # For debugging
-
     if not data:
-        print("Empty response from Jooble API.")
         return []
-
     try:
         parsed_data = json.loads(data)
         return parsed_data.get("jobs", [])
-    except json.JSONDecodeError as e:
-        print("JSON decode error:", e)
+    except json.JSONDecodeError:
         return []

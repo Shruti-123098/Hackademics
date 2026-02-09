@@ -4,13 +4,19 @@ from .models import Question
 from .utils import evaluate_answer
 from django.db.models import Avg
 
+
 def generate_test_questions(request):
     if request.method == 'POST':
         job_role = request.POST.get('job_role')
         if job_role:
-            raw_output = generate_questions_for_job(job_role)
-            save_generated_questions(raw_output, job_role)
-            return redirect('view_questions', job_role=job_role)
+            try:
+                raw_output = generate_questions_for_job(job_role)
+                save_generated_questions(raw_output, job_role)
+                return redirect('view_questions', job_role=job_role)
+            except Exception:
+                return render(request, 'competency/generate_test.html', {
+                    'error': 'The AI service is temporarily unavailable. Please try again later.'
+                })
     return render(request, 'competency/generate_test.html')
 
 def view_questions(request, job_role):
@@ -79,6 +85,11 @@ def test_result(request, session_id):
     session.score = round(score * 100, 2)  # Convert to %
     session.completed = True
     session.save()
+    from users.models import ActivityLog
+    ActivityLog.objects.create(
+        user=request.user, action='test_completed',
+        detail=f'{session.job_role} — {session.score}%'
+    )
     return render(request, 'competency/test_result.html', {
         'session': session,
         'answers': answers
@@ -130,3 +141,116 @@ def history_graph(request):
         'total_correct': total_correct,
         'overall_accuracy': overall_accuracy
     })
+
+
+# ─── Interview Prep ───────────────────────────────────────────────
+
+import google.generativeai as genai
+from django.conf import settings
+from .models import InterviewQuestion
+import json as _json
+
+
+@login_required
+def interview_prep_view(request):
+    """Generate interview prep questions for a target role."""
+    questions = InterviewQuestion.objects.filter(user=request.user)[:20]
+
+    if request.method == 'POST':
+        job_role = request.POST.get('job_role', '').strip()
+        category = request.POST.get('category', 'technical')
+        if not job_role:
+            return render(request, 'competency/interview_prep.html', {
+                'questions': questions, 'error': 'Please enter a job role.'
+            })
+
+        try:
+            genai.configure(api_key=settings.GEMINI_API_KEY)
+            model = genai.GenerativeModel("gemini-2.5-flash")
+            prompt = f"""Generate 5 {category} interview questions for the role of "{job_role}".
+For each question, provide a concise model answer.
+
+Return as a JSON array:
+[
+  {{"question": "...", "answer": "..."}},
+  ...
+]
+Only return valid JSON. No markdown fences. No commentary."""
+
+            response = model.generate_content(prompt)
+            raw = response.text.strip()
+            if raw.startswith('```'):
+                raw = raw.split('\n', 1)[1].rsplit('```', 1)[0].strip()
+            items = _json.loads(raw)
+
+            from users.models import ActivityLog
+            for item in items:
+                InterviewQuestion.objects.create(
+                    user=request.user,
+                    job_role=job_role,
+                    category=category,
+                    question_text=item.get('question', ''),
+                    model_answer=item.get('answer', ''),
+                )
+            ActivityLog.objects.create(user=request.user, action='interview_prep', detail=job_role)
+
+            questions = InterviewQuestion.objects.filter(user=request.user)[:20]
+            return render(request, 'competency/interview_prep.html', {
+                'questions': questions,
+                'success': f'Generated 5 {category} questions for {job_role}!',
+                'job_role': job_role,
+            })
+        except Exception:
+            return render(request, 'competency/interview_prep.html', {
+                'questions': questions,
+                'error': 'The AI service is temporarily unavailable. Please try again later.'
+            })
+
+    return render(request, 'competency/interview_prep.html', {'questions': questions})
+
+
+@login_required
+def interview_practice_view(request, pk):
+    """Practice answering a specific interview question and get AI feedback."""
+    question = InterviewQuestion.objects.get(pk=pk, user=request.user)
+
+    if request.method == 'POST':
+        user_answer = request.POST.get('user_answer', '').strip()
+        if user_answer:
+            question.user_answer = user_answer
+            try:
+                genai.configure(api_key=settings.GEMINI_API_KEY)
+                model = genai.GenerativeModel("gemini-2.5-flash")
+                prompt = f"""You are an expert interview coach. Evaluate the following answer.
+
+Question: {question.question_text}
+Model Answer: {question.model_answer}
+User's Answer: {user_answer}
+
+Return a JSON object:
+{{
+  "score": 0.75,
+  "feedback": "Specific 2-3 sentence feedback on the answer."
+}}
+Only return valid JSON. No markdown."""
+
+                response = model.generate_content(prompt)
+                raw = response.text.strip()
+                if raw.startswith('```'):
+                    raw = raw.split('\n', 1)[1].rsplit('```', 1)[0].strip()
+                result = _json.loads(raw)
+                question.score = result.get('score', 0)
+                question.feedback = result.get('feedback', '')
+            except Exception:
+                question.feedback = 'Could not generate feedback. AI service is temporarily unavailable.'
+                question.score = 0
+            question.save()
+
+    return render(request, 'competency/interview_practice.html', {'question': question})
+
+
+@login_required
+def clear_interview_questions(request):
+    """Clear all interview prep questions for the user."""
+    InterviewQuestion.objects.filter(user=request.user).delete()
+    return redirect('interview_prep')
